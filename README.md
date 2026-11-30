@@ -2,7 +2,7 @@
 
 # Math Problem Solver and Data Search Assistant
 
-This project is a Streamlit-based web application that uses Groq's API and LangChain to solve mathematical problems and search for information using Wikipedia. The application is designed to provide step-by-step solutions to math problems and assist with data searches.
+This project is a Streamlit-based web application that uses LangChain with Baidu's ERNIE model (served through OpenRouter) to solve mathematical problems and search for information using Wikipedia. The application is designed to provide step-by-step solutions to math problems and assist with data searches.
 
 ## Features
 
@@ -15,14 +15,14 @@ This project is a Streamlit-based web application that uses Groq's API and LangC
 Before running the project, ensure you have the following installed:
 
 - Python 3.11 or higher
-- Groq API Key
+- An OpenRouter API key (https://openrouter.ai/keys)
 
 ## Installation
 
 1. **Clone the Repository**:
    ```bash
-   git clone https://github.com/your-repo/text-to-math-problem-solver.git
-   cd text-to-math-problem-solver
+   git clone https://github.com/Kush-fanta/Text-to-Math-Problem-Solver.git
+   cd Text-to-Math-Problem-Solver
    ```
 
 2. **Create a Virtual Environment**:
@@ -36,11 +36,25 @@ Before running the project, ensure you have the following installed:
    pip install -r requirements.txt
    ```
 
-4. **Set Up Environment Variables**:
-   Create a `.env` file in the root directory and add your Groq API key:
-   ```plaintext
-   GROQ_API_KEY=your_groq_api_key_here
-   ```
+4. **Add your API key** (optional): see [Secrets](#secrets) below. If no key is configured, the app asks for one in the sidebar.
+
+## Tech Stack
+
+- **Frontend:** Streamlit
+- **Agent:** LangChain 1.x `create_agent` with Calculator (numexpr), Reasoning and Wikipedia tools
+- **LLM:** `baidu/ernie-5.5-flash-preview:free` via [OpenRouter](https://openrouter.ai) (OpenAI-compatible API, `langchain-openai`); override with `OPENROUTER_MODEL`
+
+## Secrets
+
+The app reads these keys, first from Streamlit secrets and then from environment variables (a local `.env` file is loaded too):
+
+| Key | Required | Purpose |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | Yes (or enter it in the sidebar) | OpenRouter API key |
+| `OPENROUTER_MODEL` | No | OpenRouter model ID; defaults to `baidu/ernie-5.5-flash-preview:free` |
+
+- **Locally:** copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and fill in your key (or copy `.env.example` to `.env`). Both files are git-ignored.
+- **Streamlit Community Cloud:** open your app's **App settings → Secrets** and paste the same `KEY = "value"` lines.
 
 ## Running the Application Locally
 
@@ -59,8 +73,8 @@ Before running the project, ensure you have the following installed:
 
 ## Usage
 
-1. **Enter Groq API Key**:
-   - On the sidebar, enter your Groq API key.
+1. **Enter OpenRouter API Key**:
+   - If `OPENROUTER_API_KEY` is not set in secrets, enter your OpenRouter API key in the sidebar.
 
 2. **Ask a Question**:
    - Enter your mathematical question or search query in the text area.
@@ -80,7 +94,8 @@ Before running the project, ensure you have the following installed:
      langchain>=1.5,<2
      langchain-core>=1.8,<2
      langchain-community>=0.4,<0.5
-     langchain-groq>=1.2,<2
+     langchain-openai>=1.8,<2
+     python-dotenv>=1.0,<2
      wikipedia>=1.4,<2
      numexpr>=2.10,<3
      ```
@@ -95,6 +110,7 @@ Before running the project, ensure you have the following installed:
 
 3. **Deploy on Streamlit**:
    - Go to [Streamlit Cloud](https://streamlit.io/cloud) and deploy your app by connecting your GitHub repository.
+   - Add `OPENROUTER_API_KEY` under **App settings → Secrets** (see [Secrets](#secrets)).
 
 4. **Monitor Logs**:
    - If the deployment fails, check the logs in the Streamlit Cloud dashboard for detailed error messages.
@@ -106,7 +122,8 @@ The project relies on the following Python packages:
 - `streamlit`
 - `langchain` (1.x, `create_agent`)
 - `langchain-core`
-- `langchain-groq`
+- `langchain-openai` (OpenRouter via its OpenAI-compatible API)
+- `python-dotenv`
 - `langchain-community` (Wikipedia wrapper)
 - `wikipedia`
 - `numexpr` (safe expression evaluation for the Calculator tool)
@@ -115,7 +132,7 @@ For a complete list of dependencies, refer to the `requirements.txt` file.
 
 ## Acknowledgments
 
-- Groq for providing the API.
+- OpenRouter for providing the API, and Baidu for the ERNIE model.
 - LangChain for the framework.
 - Streamlit for the web interface.
 

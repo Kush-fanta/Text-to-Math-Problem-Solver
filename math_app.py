@@ -1,9 +1,11 @@
 import math
+import os
 import re
 
 import numexpr
 import streamlit as st
-from langchain_groq import ChatGroq
+from dotenv import load_dotenv
+from langchain_openai import ChatOpenAI
 from langchain.agents import create_agent
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.output_parsers import StrOutputParser
@@ -11,18 +13,44 @@ from langchain_core.prompts import PromptTemplate
 from langchain_core.tools import tool
 from langchain_community.utilities import WikipediaAPIWrapper
 
+load_dotenv()
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_LLM_MODEL = "baidu/ernie-5.5-flash-preview:free"
+
+
+def get_secret(name):
+    """Read a setting from Streamlit secrets, falling back to environment variables / .env."""
+    try:
+        value = st.secrets.get(name)
+    except Exception:  # st.secrets raises when no secrets.toml exists
+        value = None
+    return value or os.getenv(name)
+
+
+def strip_think(text):
+    """Remove any <think>...</think> reasoning block a reasoning model may put in its reply."""
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+
+
+LLM_MODEL = get_secret("OPENROUTER_MODEL") or DEFAULT_LLM_MODEL
+
 # Set up Streamlit app
 st.set_page_config(page_title="Text to Math Problem Solver and Data Search Assistant")
-st.title("Text to Math Problem Solver using Llama 3.3")
+st.title("Text to Math Problem Solver using ERNIE via OpenRouter")
 
-# Groq API Key Input
-groq_api_key = st.sidebar.text_input(label="Groq API Key", type="password")
-if not groq_api_key:
-    st.info("Please enter your Groq API Key to continue")
+# OpenRouter API Key: from secrets / environment, else from the sidebar
+openrouter_api_key = get_secret("OPENROUTER_API_KEY")
+if openrouter_api_key:
+    st.sidebar.success("OpenRouter API key loaded from secrets.")
+else:
+    openrouter_api_key = st.sidebar.text_input(label="OpenRouter API Key", type="password")
+if not openrouter_api_key:
+    st.info("Please enter your OpenRouter API Key to continue")
     st.stop()
 
-# Initialize Groq LLM (Gemma2-9b-It was decommissioned by Groq; create_agent needs a tool-calling model)
-llm = ChatGroq(model="llama-3.3-70b-versatile", groq_api_key=groq_api_key)
+# Initialize the LLM through OpenRouter's OpenAI-compatible API (create_agent needs a tool-calling model)
+llm = ChatOpenAI(model=LLM_MODEL, api_key=openrouter_api_key, base_url=OPENROUTER_BASE_URL)
 
 # Initialize Tools
 wikipedia_wrapper = WikipediaAPIWrapper()
@@ -67,7 +95,7 @@ chain = prompt_template | llm | StrOutputParser()
 
 @tool("Reasoning", description="A tool for solving math problems using logical reasoning.")
 def reasoning_tool(question: str) -> str:
-    return chain.invoke({"question": question})
+    return strip_think(chain.invoke({"question": question}))
 
 
 # Initialize Agent
@@ -85,7 +113,7 @@ assistant_agent = create_agent(
 
 def run_agent(user_ques):
     result = assistant_agent.invoke({"messages": [HumanMessage(content=user_ques)]})
-    return result["messages"][-1].content, result["messages"]
+    return strip_think(result["messages"][-1].text), result["messages"]
 
 
 def show_intermediate_steps(messages):
