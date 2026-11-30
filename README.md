@@ -14,7 +14,7 @@ This project is a Streamlit-based web application that uses Groq's API and LangC
 
 Before running the project, ensure you have the following installed:
 
-- Python 3.8 or higher
+- Python 3.11 or higher
 - Groq API Key
 
 ## Installation
@@ -76,27 +76,13 @@ Before running the project, ensure you have the following installed:
 1. **Update `requirements.txt`**:
    - Ensure all dependencies in `requirements.txt` are valid and correctly spelled. For example:
      ```plaintext
-     langchain
-     python-dotenv
-     ipykernel
-     langchain_community
-     pypdf
-     bs4
-     arxiv
-     pymupdf
-     wikipedia
-     langchain-text-splitters
-     langchain-openai
-     sentence_transformers
-     langchain_huggingface
-     faiss-cpu
-     chromadb
-     langchain-chroma
-     langchain_groq
-     uvicorn
-     fastapi
-     langserve
-     numexpr
+     streamlit>=1.40,<2
+     langchain>=1.5,<2
+     langchain-core>=1.8,<2
+     langchain-community>=0.4,<0.5
+     langchain-groq>=1.2,<2
+     wikipedia>=1.4,<2
+     numexpr>=2.10,<3
      ```
 
 2. **Push Changes to GitHub**:
@@ -118,22 +104,12 @@ Before running the project, ensure you have the following installed:
 The project relies on the following Python packages:
 
 - `streamlit`
-- `langchain`
-- `langchain_groq`
-- `langchain_community`
+- `langchain` (1.x, `create_agent`)
+- `langchain-core`
+- `langchain-groq`
+- `langchain-community` (Wikipedia wrapper)
 - `wikipedia`
-- `python-dotenv`
-- `pypdf`
-- `bs4`
-- `arxiv`
-- `pymupdf`
-- `sentence_transformers`
-- `faiss-cpu`
-- `chromadb`
-- `uvicorn`
-- `fastapi`
-- `langserve`
-- `numexpr`
+- `numexpr` (safe expression evaluation for the Calculator tool)
 
 For a complete list of dependencies, refer to the `requirements.txt` file.
 

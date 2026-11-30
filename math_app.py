@@ -1,15 +1,19 @@
+import math
+import re
+
+import numexpr
 import streamlit as st
 from langchain_groq import ChatGroq
-from langchain.chains import LLMMathChain, LLMChain
-from langchain.prompts import PromptTemplate
+from langchain.agents import create_agent
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import PromptTemplate
+from langchain_core.tools import tool
 from langchain_community.utilities import WikipediaAPIWrapper
-from langchain.agents.agent_types import AgentType
-from langchain.agents import Tool, initialize_agent
-from langchain.callbacks import StreamlitCallbackHandler
 
 # Set up Streamlit app
 st.set_page_config(page_title="Text to Math Problem Solver and Data Search Assistant")
-st.title("Text to Math Problem Solver using Google Gemma 2")
+st.title("Text to Math Problem Solver using Llama 3.3")
 
 # Groq API Key Input
 groq_api_key = st.sidebar.text_input(label="Groq API Key", type="password")
@@ -17,24 +21,34 @@ if not groq_api_key:
     st.info("Please enter your Groq API Key to continue")
     st.stop()
 
-# Initialize Groq LLM
-llm = ChatGroq(model="Gemma2-9b-It", groq_api_key=groq_api_key)
+# Initialize Groq LLM (Gemma2-9b-It was decommissioned by Groq; create_agent needs a tool-calling model)
+llm = ChatGroq(model="llama-3.3-70b-versatile", groq_api_key=groq_api_key)
 
 # Initialize Tools
 wikipedia_wrapper = WikipediaAPIWrapper()
-wikipedia_tool = Tool(
-    name="Wikipedia",
-    func=wikipedia_wrapper.run,
-    description="A tool for searching Wikipedia to find information."
-)
 
-# Initialize Math Tool
-math_chain = LLMMathChain.from_llm(llm=llm)
-calculator = Tool(
-    name="Calculator",
-    func=math_chain.run,
-    description="A tool for solving mathematical problems."
+
+@tool("Wikipedia", description="A tool for searching Wikipedia to find information.")
+def wikipedia_tool(query: str) -> str:
+    return wikipedia_wrapper.run(query)
+
+
+# Initialize Math Tool (replaces LLMMathChain: evaluates the expression safely with numexpr, no eval)
+def evaluate_expression(expression: str) -> str:
+    local_dict = {"pi": math.pi, "e": math.e}
+    output = str(numexpr.evaluate(expression.strip(), global_dict={}, local_dict=local_dict))
+    return re.sub(r"^\[|\]$", "", output)
+
+
+@tool(
+    "Calculator",
+    description="A tool for evaluating a single numeric math expression, e.g. '37593 * 67' or '(2 + 3) ** 2 / sqrt(16)'.",
 )
+def calculator(expression: str) -> str:
+    try:
+        return evaluate_expression(expression)
+    except Exception as e:
+        return f"Could not evaluate '{expression}': {e}. Provide a single valid numeric expression."
 
 # Math Problem Tool
 prompt = """
@@ -48,21 +62,45 @@ prompt_template = PromptTemplate(
     template=prompt
 )
 
-chain = LLMChain(llm=llm, prompt=prompt_template)
-reasoning_tool = Tool(
-    name="Reasoning",
-    func=chain.run,
-    description="A tool for solving math problems using logical reasoning."
-)
+chain = prompt_template | llm | StrOutputParser()
+
+
+@tool("Reasoning", description="A tool for solving math problems using logical reasoning.")
+def reasoning_tool(question: str) -> str:
+    return chain.invoke({"question": question})
+
 
 # Initialize Agent
-assistant_agent = initialize_agent(
+assistant_agent = create_agent(
+    model=llm,
     tools=[wikipedia_tool, calculator, reasoning_tool],
-    llm=llm,
-    agent=AgentType.ZERO_SHOT_REACT_DESCRIPTION,
-    verbose=True,
-    handle_parsing_errors=True
+    system_prompt=(
+        "You are a helpful math assistant. Solve the user's question step by step. "
+        "Use the Calculator tool for numeric expressions, the Reasoning tool for word problems "
+        "that need logical reasoning, and the Wikipedia tool to look up facts. "
+        "Finish with a clear final answer."
+    ),
 )
+
+
+def run_agent(user_ques):
+    result = assistant_agent.invoke({"messages": [HumanMessage(content=user_ques)]})
+    return result["messages"][-1].content, result["messages"]
+
+
+def show_intermediate_steps(messages):
+    """Show tool calls and tool results (replaces StreamlitCallbackHandler, which targets legacy agents)."""
+    steps = [m for m in messages if isinstance(m, ToolMessage) or (isinstance(m, AIMessage) and m.tool_calls)]
+    if not steps:
+        return
+    with st.expander("Intermediate steps", expanded=False):
+        for m in steps:
+            if isinstance(m, AIMessage):
+                for tc in m.tool_calls:
+                    st.markdown(f"**Tool call:** `{tc['name']}` with input `{tc['args']}`")
+            else:
+                st.markdown(f"**{m.name} result:**")
+                st.text(str(m.content))
 
 # Initialize Session State for Messages
 if "messages" not in st.session_state:
@@ -77,8 +115,7 @@ for msg in st.session_state.messages:
 # Function to Generate Response
 def generate_response(user_ques):
     try:
-        response = assistant_agent.invoke({'input': user_ques})
-        return response['output']
+        return run_agent(user_ques)[0]
     except Exception as e:
         return f"An error occurred: {str(e)}"
 
@@ -92,8 +129,8 @@ if st.button("Find the Answer"):
             st.chat_message("user").write(question)
 
             # Generate and display response
-            st_cb = StreamlitCallbackHandler(st.container(), expand_new_thoughts=False)
-            response = assistant_agent.run(question, callbacks=[st_cb])
+            response, agent_messages = run_agent(question)
+            show_intermediate_steps(agent_messages)
 
             # Add assistant response to session state
             st.session_state.messages.append({"role": "assistant", "content": response})
